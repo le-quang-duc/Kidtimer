@@ -1,0 +1,24 @@
+# KidTimer Server Configuration
+
+# Server Configuration
+PORT=3000
+NODE_ENV=development
+
+# JWT Configuration
+JWT_SECRET=your-super-secret-jwt-key-change-this-in-production
+
+# Database Configuration
+DB_HOST=localhost
+DB_USER=root
+DB_PASSWORD=
+DB_NAME=kidtimer_db
+
+# Optional: Database Pool Configuration
+DB_CONNECTION_LIMIT=10
+DB_QUEUE_LIMIT=0
+
+# Optional: CORS Configuration
+CORS_ORIGIN=http://localhost:3000
+
+# Optional: Logging
+LOG_LEVEL=info
