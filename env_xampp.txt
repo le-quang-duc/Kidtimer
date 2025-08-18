@@ -1,0 +1,27 @@
+# KidTimer Server Environment Configuration
+# Cấu hình cho XAMPP
+# Copy nội dung này vào file .env
+
+# Server Configuration
+PORT=3000
+JWT_SECRET=kidtimer-super-secret-jwt-key-2024
+
+# Database Configuration for XAMPP
+DB_HOST=localhost
+DB_USER=root
+DB_PASSWORD=
+DB_NAME=kidtimer_db
+DB_PORT=3306
+
+# Database Connection Pool
+DB_CONNECTION_LIMIT=10
+DB_QUEUE_LIMIT=0
+
+# Security
+NODE_ENV=development
+
+# CORS Configuration
+CORS_ORIGIN=http://localhost:3000
+
+# Logging
+LOG_LEVEL=info

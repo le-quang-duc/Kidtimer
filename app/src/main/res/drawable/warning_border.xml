@@ -1,0 +1,21 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+
+    <!-- nền đỏ bên trong -->
+    <solid android:color="#CCFF0000"/>
+
+    <!-- viền đỏ đậm hơn, rộng hơn -->
+    <stroke
+        android:width="6dp"
+        android:color="#FF0000"/>
+
+    <!-- bo góc -->
+    <corners android:radius="16dp"/>
+
+    <!-- thêm chút padding nội bộ cho viền nổi -->
+    <padding
+        android:left="8dp"
+        android:top="8dp"
+        android:right="8dp"
+        android:bottom="8dp"/>
+</shape>

@@ -1,0 +1,89 @@
+//config.php
+<?php
+header("Content-Type: application/json; charset=UTF-8");
+
+$host = "localhost"; // Nếu chạy giả lập Android: giữ nguyên
+$db_name = "kidtimer_db";
+$username = "root";
+$password = ""; // mặc định XAMPP không có mật khẩu
+
+try {
+    $pdo = new PDO("mysql:host=$host;dbname=$db_name;charset=utf8mb4", $username, $password);
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+} catch (PDOException $e) {
+    http_response_code(500);
+    echo json_encode(["success" => false, "message" => "Database connection failed: " . $e->getMessage()]);
+    exit;
+}
+?>
+//api_kidtimer.php
+<?php
+require_once "config.php";
+$action = $_GET['action'] ?? '';
+
+if ($action === 'login') {
+    $data = json_decode(file_get_contents("php://input"), true);
+    $username = $data['username'] ?? '';
+    $password = $data['password'] ?? '';
+
+    if (!$username || !$password) {
+        echo json_encode(["success" => false, "message" => "Thiếu tên đăng nhập hoặc mật khẩu"]);
+        exit;
+    }
+
+    $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ?");
+    $stmt->execute([$username]);
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if ($user && password_verify($password, $user['password_hash'])) {
+        // Cập nhật thời gian đăng nhập
+        $pdo->prepare("UPDATE users SET last_login_unix = UNIX_TIMESTAMP() WHERE id = ?")->execute([$user['id']]);
+
+        echo json_encode([
+            "success" => true,
+            "message" => "Đăng nhập thành công",
+            "data" => [
+                "id" => $user['id'],
+                "username" => $user['username'],
+                "email" => $user['email'],
+                "phone" => $user['phone'],
+                "maxPin" => $user['max_pin'],
+                "createdAt" => (int)$user['created_at_unix'],
+                "lastLogin" => (int)$user['last_login_unix']
+            ]
+        ]);
+    } else {
+        echo json_encode(["success" => false, "message" => "Sai tên đăng nhập hoặc mật khẩu"]);
+    }
+}
+elseif ($action === 'register') {
+    $data = json_decode(file_get_contents("php://input"), true);
+    $username = $data['username'] ?? '';
+    $password = $data['password'] ?? '';
+    $email = $data['email'] ?? '';
+    $phone = $data['phone'] ?? '';
+    $maxPin = $data['maxPin'] ?? '';
+
+    if (!$username || !$password || !$email || !$phone || !$maxPin) {
+        echo json_encode(["success" => false, "message" => "Thiếu thông tin"]);
+        exit;
+    }
+
+    // Kiểm tra trùng username
+    $stmt = $pdo->prepare("SELECT id FROM users WHERE username = ?");
+    $stmt->execute([$username]);
+    if ($stmt->fetch()) {
+        echo json_encode(["success" => false, "message" => "Tên đăng nhập đã tồn tại"]);
+        exit;
+    }
+
+    $hash = password_hash($password, PASSWORD_BCRYPT);
+    $stmt = $pdo->prepare("INSERT INTO users (username, password_hash, email, phone, max_pin, created_at_unix, last_login_unix) VALUES (?, ?, ?, ?, ?, UNIX_TIMESTAMP(), UNIX_TIMESTAMP())");
+    $stmt->execute([$username, $hash, $email, $phone, $maxPin]);
+
+    echo json_encode(["success" => true, "message" => "Đăng ký thành công"]);
+}
+else {
+    echo json_encode(["success" => false, "message" => "Action không hợp lệ"]);
+}
+?>

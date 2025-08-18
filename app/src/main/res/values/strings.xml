@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">KidTimer</string>
+    <string name="accessibility_service_description">KidTimer chặn ứng dụng trái phép ngoài giờ quy định</string>
+</resources>
