@@ -924,6 +924,11 @@ fun HomeScreen(navController: NavHostController) {
             val runningApp = getForegroundApp(context)
             val allowed = isAppAllowedNow(context, runningApp)
             if (!allowed) {
+                // Try to return to active entertainment session if exists
+                val session = getActiveEntertainmentSession(context)
+                if (session != null && System.currentTimeMillis() < session.endMs) {
+                    PlayerActivity.start(context, session.url, session.scheduleKey, session.endMs)
+                }
                 // Only log warning once per minute to avoid spam
                 if (currentTime - lastWarningTime > 60000) {
                 warning = "Bạn đang sử dụng ứng dụng không cho phép ngoài khung giờ!"
@@ -1027,23 +1032,20 @@ fun isAppAllowedNow(context: Context, packageName: String?): Boolean {
     val nowSeconds = now.get(java.util.Calendar.HOUR_OF_DAY) * 3600 + 
                      now.get(java.util.Calendar.MINUTE) * 60 + 
                      now.get(java.util.Calendar.SECOND)
-    
+    var anyScheduleActive = false
     for (schedule in schedules) {
         val startSeconds = schedule.startHour * 3600 + schedule.startMinute * 60 + schedule.startSecond
         val endSeconds = schedule.endHour * 3600 + schedule.endMinute * 60 + schedule.endSecond
         val inTime = nowSeconds in startSeconds..endSeconds
         
         if (inTime) {
-            val allowedPackage = when (schedule.action) {
-                "Mở link giải trí" -> "com.android.chrome" // or any browser
-                "Khóa máy" -> ""
-                else -> ""
-            }
-    val isAllowedApp = packageName == allowedPackage || packageName == context.packageName
+            anyScheduleActive = true
+            val isAllowedApp = packageName == context.packageName
             if (isAllowedApp) return true
         }
     }
-    return false
+    // If there is no active schedule window, allow all apps
+    return !anyScheduleActive
 }
 
 fun checkAndExecuteSchedules(context: Context) {
@@ -1054,23 +1056,23 @@ fun checkAndExecuteSchedules(context: Context) {
     val nowSeconds = now.get(java.util.Calendar.HOUR_OF_DAY) * 3600 + 
                      now.get(java.util.Calendar.MINUTE) * 60 + 
                      now.get(java.util.Calendar.SECOND)
-   val nowMs =System.currentTimeMillis()
-    val todayStartMs=(nowMs/(24*60*60*60*1000))*(24*60*60*1000)
+    val nowMs = System.currentTimeMillis()
+    val todayStartMs = (nowMs / (24 * 60 * 60 * 1000)) * (24 * 60 * 60 * 1000)
     val prefs = context.getSharedPreferences("schedule_execution", Context.MODE_PRIVATE)
     
     for ((index, schedule) in schedules.withIndex()) {
         val startSeconds = schedule.startHour * 3600 + schedule.startMinute * 60 + schedule.startSecond
-        val endSecond =schedule.endHour *3600 +schedule.startMinute*60 +schedule.endSecond
-        val inTime=nowSeconds in startSeconds..endSecond
+        val endSeconds = schedule.endHour * 3600 + schedule.endMinute * 60 + schedule.endSecond
+        val inTime = nowSeconds in startSeconds..endSeconds
         val scheduleKey = "schedule_${index}_${startSeconds}"
-        val endMs =todayStartMs + (endSecond*1000L)
-        if (schedule.action=="khoá máy"){
-            val bypass =isBypassActiveFor(context, scheduleKey, nowMs)
-            val lockPrefs = context.getSharedPreferences("lock+state",Context.MODE_PRIVATE)
-            val overlayActive =lockPrefs.getBoolean("overlay_active", false)
-            if (!bypass && !overlayActive){
-                showLockOverlay(context, "schedulekey",endMs)
-            }else{
+        val endMs = todayStartMs + (endSeconds * 1000L)
+        if (schedule.action.equals("Khóa máy", ignoreCase = true)) {
+            val bypass = isBypassActiveFor(context, scheduleKey, nowMs)
+            val lockPrefs = context.getSharedPreferences("lock_state", Context.MODE_PRIVATE)
+            val overlayActive = lockPrefs.getBoolean("overlay_active", false)
+            if (!bypass && !overlayActive && inTime) {
+                showLockOverlay(context, scheduleKey, endMs)
+            } else if (!inTime) {
                 hideLockOverlay(context)
             }
         }
@@ -1078,14 +1080,14 @@ fun checkAndExecuteSchedules(context: Context) {
         val currentDay= nowMs / (24*60*60*1000)
         val lastExecutedDay = lastExecuted / (24 * 60 * 60 * 1000)
 
-        if (kotlin.math.abs(nowSeconds-startSeconds)<=5&& currentDay>lastExecutedDay){
+        if (kotlin.math.abs(nowSeconds - startSeconds) <= 5 && currentDay > lastExecutedDay) {
             when (schedule.action) {
                 "Mở link giải trí" -> {
                     if (schedule.link.isNotBlank()) {
                         try {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(schedule.link))
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(intent)
+                            // Start locked player instead of external browser
+                            setActiveEntertainmentSession(context, scheduleKey, schedule.link, endMs)
+                            PlayerActivity.start(context, schedule.link, scheduleKey, endMs)
                             
 
                             prefs.edit().putLong(scheduleKey, System.currentTimeMillis()).apply()
