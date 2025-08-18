@@ -33,6 +33,7 @@ class PlayerActivity : ComponentActivity() {
     private var scheduleKey: String = ""
     private var startUri: String = ""
     private var allowedVideoId: String? = null
+    private var allowedPlaylistId: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,6 +82,7 @@ class PlayerActivity : ComponentActivity() {
         }
 
         if (startUri.isNotBlank()) {
+            allowedPlaylistId = extractYoutubePlaylistId(startUri)
             allowedVideoId = extractYoutubeVideoId(startUri)
             val sanitized = buildEmbedUrlIfYoutube(startUri)
             webView.loadUrl(sanitized)
@@ -94,15 +96,23 @@ class PlayerActivity : ComponentActivity() {
         val host = uri.host ?: return false
         val isYoutube = host.contains("youtube.com") || host.contains("youtu.be")
         if (isYoutube) {
-            val id = allowedVideoId
-            if (id.isNullOrEmpty()) return false
-            // Allow only the same embed page for the original video id
-            val path = uri.encodedPath ?: ""
-            if (path.startsWith("/embed/")) {
-                val currentId = path.substringAfter("/embed/").substringBefore('/')
-                return currentId == id
+            val playlistId = allowedPlaylistId
+            if (!playlistId.isNullOrEmpty()) {
+                // Allow only youtube embed urls that carry the same playlist id
+                val listParam = uri.getQueryParameter("list")
+                val path = uri.encodedPath ?: ""
+                val isEmbedPath = path.startsWith("/embed") || path.startsWith("/embed/")
+                return isEmbedPath && listParam == playlistId
             }
-            // Block navigating to watch/shorts or other videos
+            val id = allowedVideoId
+            if (!id.isNullOrEmpty()) {
+                val path = uri.encodedPath ?: ""
+                if (path.startsWith("/embed/")) {
+                    val currentId = path.substringAfter("/embed/").substringBefore('/')
+                    return currentId == id
+                }
+                return false
+            }
             return false
         }
         // For non-YouTube, allow only the same host as start
@@ -113,9 +123,12 @@ class PlayerActivity : ComponentActivity() {
 
     private fun buildEmbedUrlIfYoutube(url: String): String {
         return try {
+            val playlistId = extractYoutubePlaylistId(url)
+            if (!playlistId.isNullOrBlank()) {
+                return "https://www.youtube.com/embed/videoseries?list=$playlistId&autoplay=1&controls=1&playsinline=1&fs=0&modestbranding=1&rel=0&enablejsapi=1"
+            }
             val id = extractYoutubeVideoId(url)
             if (!id.isNullOrBlank()) {
-                // Allow controls for seeking; disable fullscreen; keep related videos off
                 return "https://www.youtube.com/embed/$id?autoplay=1&controls=1&playsinline=1&fs=0&modestbranding=1&rel=0&enablejsapi=1"
             }
             url
@@ -148,6 +161,26 @@ class PlayerActivity : ComponentActivity() {
                         if (v.isNotBlank()) return v
                     }
                 }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun extractYoutubePlaylistId(url: String): String? {
+        return try {
+            val uri = Uri.parse(url)
+            val host = uri.host ?: return null
+            if (!host.contains("youtube.com") && !host.contains("youtu.be")) return null
+            // playlist id commonly provided via 'list' query parameter
+            val list = uri.getQueryParameter("list")
+            if (!list.isNullOrBlank()) return list
+            val path = uri.path ?: ""
+            // Also support explicit playlist endpoint
+            if (path.startsWith("/playlist")) {
+                val l = uri.getQueryParameter("list")
+                if (!l.isNullOrBlank()) return l
             }
             null
         } catch (_: Exception) {
