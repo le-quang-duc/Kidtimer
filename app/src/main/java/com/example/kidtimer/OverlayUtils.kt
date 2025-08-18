@@ -31,3 +31,32 @@ fun isBypassActiveFor(context: Context, scheduleKey: String, nowMs: Long): Boole
     val until = prefs.getLong("bypass_until_ms", 0L)
     return bypassKey == scheduleKey && nowMs <= until
 }
+
+data class ActiveEntertainmentSession(
+    val scheduleKey: String,
+    val url: String,
+    val endMs: Long
+)
+
+fun setActiveEntertainmentSession(context: Context, scheduleKey: String, url: String, endMs: Long) {
+    val prefs = context.getSharedPreferences("entertainment_session", Context.MODE_PRIVATE)
+    prefs.edit()
+        .putString("schedule_key", scheduleKey)
+        .putString("url", url)
+        .putLong("end_ms", endMs)
+        .apply()
+}
+
+fun getActiveEntertainmentSession(context: Context): ActiveEntertainmentSession? {
+    val prefs = context.getSharedPreferences("entertainment_session", Context.MODE_PRIVATE)
+    val key = prefs.getString("schedule_key", null) ?: return null
+    val url = prefs.getString("url", null) ?: return null
+    val end = prefs.getLong("end_ms", 0L)
+    if (end <= 0L) return null
+    return ActiveEntertainmentSession(key, url, end)
+}
+
+fun clearActiveEntertainmentSession(context: Context) {
+    val prefs = context.getSharedPreferences("entertainment_session", Context.MODE_PRIVATE)
+    prefs.edit().clear().apply()
+}
