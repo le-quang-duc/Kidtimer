@@ -32,6 +32,7 @@ class PlayerActivity : ComponentActivity() {
     private var endEpochMs: Long = 0L
     private var scheduleKey: String = ""
     private var startUri: String = ""
+    private var allowedVideoId: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,6 +81,7 @@ class PlayerActivity : ComponentActivity() {
         }
 
         if (startUri.isNotBlank()) {
+            allowedVideoId = extractYoutubeVideoId(startUri)
             val sanitized = buildEmbedUrlIfYoutube(startUri)
             webView.loadUrl(sanitized)
         }
@@ -89,38 +91,67 @@ class PlayerActivity : ComponentActivity() {
 
     private fun isUrlAllowed(url: String): Boolean {
         val uri = Uri.parse(url)
-        // Only allow YouTube watch/embed or the exact same host as the starting URL
-        val startHost = Uri.parse(startUri).host
         val host = uri.host ?: return false
         val isYoutube = host.contains("youtube.com") || host.contains("youtu.be")
+        if (isYoutube) {
+            val id = allowedVideoId
+            if (id.isNullOrEmpty()) return false
+            // Allow only the same embed page for the original video id
+            val path = uri.encodedPath ?: ""
+            if (path.startsWith("/embed/")) {
+                val currentId = path.substringAfter("/embed/").substringBefore('/')
+                return currentId == id
+            }
+            // Block navigating to watch/shorts or other videos
+            return false
+        }
+        // For non-YouTube, allow only the same host as start
+        val startHost = Uri.parse(startUri).host
         val sameHost = startHost != null && host == startHost
-        return isYoutube || sameHost
+        return sameHost
     }
 
     private fun buildEmbedUrlIfYoutube(url: String): String {
         return try {
-            val uri = Uri.parse(url)
-            val host = uri.host ?: return url
-            if (host.contains("youtu.be")) {
-                val id = uri.lastPathSegment
-                if (!id.isNullOrBlank()) {
-                    return "https://www.youtube.com/embed/$id?autoplay=1&fs=0&controls=1&modestbranding=1&rel=0"
-                }
-            }
-            if (host.contains("youtube.com")) {
-                val path = uri.path ?: ""
-                val videoId = when {
-                    path.startsWith("/watch") -> uri.getQueryParameter("v")
-                    path.startsWith("/shorts/") -> path.substringAfterLast('/')
-                    else -> null
-                }
-                if (!videoId.isNullOrBlank()) {
-                    return "https://www.youtube.com/embed/$videoId?autoplay=1&fs=0&controls=1&modestbranding=1&rel=0"
-                }
+            val id = extractYoutubeVideoId(url)
+            if (!id.isNullOrBlank()) {
+                // Allow controls for seeking; disable fullscreen; keep related videos off
+                return "https://www.youtube.com/embed/$id?autoplay=1&controls=1&playsinline=1&fs=0&modestbranding=1&rel=0&enablejsapi=1"
             }
             url
         } catch (_: Exception) {
             url
+        }
+    }
+
+    private fun extractYoutubeVideoId(url: String): String? {
+        return try {
+            val uri = Uri.parse(url)
+            val host = uri.host ?: return null
+            if (host.contains("youtu.be")) {
+                val id = uri.lastPathSegment
+                if (!id.isNullOrBlank()) return id
+            }
+            if (host.contains("youtube.com")) {
+                val path = uri.path ?: ""
+                when {
+                    path.startsWith("/watch") -> {
+                        val v = uri.getQueryParameter("v")
+                        if (!v.isNullOrBlank()) return v
+                    }
+                    path.startsWith("/shorts/") -> {
+                        val v = path.substringAfterLast('/')
+                        if (v.isNotBlank()) return v
+                    }
+                    path.startsWith("/embed/") -> {
+                        val v = path.substringAfter("/embed/").substringBefore('/')
+                        if (v.isNotBlank()) return v
+                    }
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
         }
     }
 
